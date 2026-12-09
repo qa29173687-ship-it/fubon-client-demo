@@ -514,6 +514,7 @@
           <li>勾選「查看您的 Google 試算表」並按「繼續」；這只是唯讀權限，無法修改試算表</li>
         </ol>
         <p class="hint">登入約一小時後 Google 授權會過期，到時按「載入真實資料」再登入一次即可</p>
+        <p class="hint">客戶與保單資料：每月更新一次（範例 ${esc(D.lastUpdated)}）</p>
       </section>`}
       <section class="card-sec">
         <h2 class="section-title">隱私</h2>

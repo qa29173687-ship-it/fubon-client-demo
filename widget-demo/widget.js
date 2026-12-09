@@ -3,8 +3,6 @@
   "use strict";
   const F = window.FubonDemo;
   const launcher = document.getElementById("launcher");
-  const size = { v: "4x2" };
-  try { const s = sessionStorage.getItem("widget.size"); if (s === "4x4") size.v = "4x4"; } catch (_) {}
 
   const icon = (p) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const I = {
@@ -29,86 +27,76 @@
       .sort((a, b) => a.date.localeCompare(b.date)).slice(0, n);
   }
 
-  function mailItem({ r, i }) {
+  function mailLine({ r, i }) {
     const imp = F.isTrue(r["是否重要"]);
     const c = F.clientById(r["相關客戶編號"]);
-    return `<button class="w-mail ${imp ? "imp" : ""}" data-wgo="#/reminder/${i}">
-      <span class="w-bar"></span>
-      <span class="w-mail-body">
-        <span class="w-mail-top">${imp ? '<span class="w-imp">重要</span>' : ""}<span class="w-mail-type">${F.esc(r["類型"])}</span>${c ? `<span class="w-mail-client">${F.esc(c["姓名"])}</span>` : ""}</span>
-        <span class="w-mail-title">${F.esc(r["標題"])}</span>
-      </span>
+    return `<button class="m-line" data-wgo="#/reminder/${i}">
+      <i class="m-dot ${imp ? "imp" : ""}"></i>
+      <span class="m-title">${F.esc(r["標題"])}</span>
+      ${c ? `<span class="m-name">${F.esc(F.shortName(c["姓名"]))}</span>` : ""}
     </button>`;
   }
 
-  function dueChip(e) {
-    const u = F.urgency(e.date), k = F.KIND[e.kind];
-    const nm = F.shortName(F.evClientName(e));
-    return `<button class="w-chip u-${u.tier}" data-wgo="${F.esc(F.targetOf(e))}">
-      <span class="w-chip-top"><span class="w-chip-md">${F.md(e.date)}</span><span class="w-chip-cd">${u.text}</span></span>
-      <span class="w-chip-bot"><span class="tag tag-${k.cls}">${k.label}</span><span class="w-chip-name">${F.esc(nm)}</span></span>
-    </button>`;
+  function dueCount(cat) {
+    const T = F.today();
+    return F.events().filter((e) => { const d = F.dayDiff(e.date, T); return d >= -14 && d <= 30; })
+      .filter((e) => { const p = F.policyByNo(e.policyNo); return p && p["類別"] === cat; }).length; // 30 天內（含 14 天內逾期）
   }
 
-  function dueLane(cat, cls, n) {
-    const items = dueByCat(cat, n);
-    return `<div class="w-lane lane-${cls}">
-      <button class="lane-label w-lane-label" data-wgo="#/calendar" aria-label="${cat}即將到期"><i class="dot ${cls === "life" ? "dot-life" : "dot-prop"}"></i><span class="lane-name">${cat}</span><span class="w-lane-sub">即將到期</span></button>
-      ${items.length ? `<div class="w-lane-items">${items.map(dueChip).join("")}</div>` : `<div class="lane-empty">沒有即將到期的${cat}項目</div>`}
-    </div>`;
-  }
-
-  function widget(kind) {
-    const big = kind === "4x4";
+  function mailWidget() {
     const mails = mailRows();
-    const show = big ? 4 : 3;
-    const more = mails.length - show;
-    const D = F.data();
-    return `<div class="widget w-${kind}">
-      <div class="w-head" data-wgo="#/calendar">
-        <span class="w-brand"><span class="brand-mark"></span>富邦客戶</span>
-        <span class="w-updated">${icon(I.refresh)}信箱提醒更新：今天 08:00（範例）</span>
+    const more = Math.max(0, mails.length - 2);
+    return `<div class="widget wmail">
+      <div class="wg-head" data-wgo="#/calendar">
+        <span class="wg-brand"><span class="brand-mark"></span>富邦客戶</span>
+        <span class="wg-upd">今天 08:00 更新</span>
       </div>
-      <div class="w-sec">
-        <div class="w-sec-head"><button class="w-sec-title" data-wgo="#/reminders">今日信箱提醒</button><span class="w-count">${mails.length} 則</span></div>
-        <div class="w-mails">${mails.length ? mails.slice(0, show).map(mailItem).join("") : '<div class="w-empty">今天還沒有新的信箱提醒</div>'}${more > 0 ? `<button class="w-more" data-wgo="#/reminders">+${more}</button>` : ""}</div>
+      <div class="wg-sec-title">信箱提醒</div>
+      <div class="m-lines">${mails.length ? mails.slice(0, 2).map(mailLine).join("") : '<div class="wg-empty">今天還沒有新的信箱提醒</div>'}</div>
+      <div class="wg-bottom">
+        <button class="wg-bottom-btn" data-wgo="#/calendar">壽險 ${dueCount("壽險")} 筆・產險 ${dueCount("產險")} 筆 即將到期</button>
+        ${more > 0 ? `<button class="wg-bottom-btn wg-more" data-wgo="#/reminders">+${more} 則提醒</button>` : ""}
       </div>
-      <div class="w-lanes">
-        ${dueLane("壽險", "life", big ? 3 : 2)}
-        ${dueLane("產險", "prop", big ? 3 : 2)}
-      </div>
-      <div class="w-foot">客戶資料：每月更新（範例 ${F.esc(D.lastUpdated)}）</div>
     </div>`;
+  }
+
+  function dueCol(cat, cls) {
+    const T = F.today();
+    const items = dueByCat(cat, 1);
+    const e = items[0];
+    const near = e ? `<button class="d-near" data-wgo="${F.esc(F.targetOf(e))}"><span class="d-md">${F.md(e.date)}</span><span class="d-name">${F.esc(F.shortName(F.evClientName(e)))}</span></button>`
+      : '<div class="d-near muted">沒有即將到期</div>';
+    return `<div class="d-col d-${cls}">
+      <button class="d-top" data-wgo="#/calendar"><span class="d-cat"><i class="dot ${cls === "life" ? "dot-life" : "dot-prop"}"></i>${cat}</span><span class="d-count">${dueCount(cat)}</span></button>
+      ${near}
+    </div>`;
+  }
+  function dueWidget() {
+    return `<div class="widget wdue">${dueCol("壽險", "life")}${dueCol("產險", "prop")}</div>`;
   }
 
   const appIcon = (name, ic, cls, go) => `<button class="hicon" ${go ? `data-wgo="${go}"` : ""}><span class="hicon-box ${cls || ""}">${icon(ic)}</span><span class="hicon-name">${name}</span></button>`;
 
   function render() {
-    const T = F.today();
     launcher.innerHTML = `
       <div class="wstage">
         <div class="wtitle">
           <h1>富邦客戶 · 桌面小工具 DEMO</h1>
           <span class="demo-tag dark">範例資料</span>
         </div>
-        <div class="seg wseg" role="group" aria-label="小工具大小">
-          <button data-size="4x2" aria-pressed="${size.v === "4x2"}">4×2 小工具</button>
-          <button data-size="4x4" aria-pressed="${size.v === "4x4"}">4×4 大工具</button>
-        </div>
         <div class="phone">
           <div class="pstatus"><span class="mono">08:35</span><span class="pstatus-r"><i></i><i></i><i class="bat"></i></span></div>
-          <div class="phome ${size.v === "4x4" ? "compact" : ""}">
-            <div class="pclock"><div class="pclock-t mono">08:35</div><div class="pclock-d">${T.slice(5).replace("-", " 月 ")} 日 週${F.wd(T)}</div></div>
-            ${widget(size.v)}
+          <div class="phome">
+            ${mailWidget()}
+            ${dueWidget()}
             <div class="hicons">${appIcon("富邦客戶", '<rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/>', "fubon", "#/calendar")}${appIcon("相機", I.camera, "cam")}${appIcon("訊息", I.msg, "msg")}${appIcon("瀏覽器", I.browser, "br")}</div>
           </div>
           <div class="pdock">${appIcon("", I.phone, "ph")}${appIcon("", I.msg, "msg")}${appIcon("", I.browser, "br")}${appIcon("", I.wallet, "wal")}</div>
           <div class="pnav"><i class="tri"></i><i class="cir"></i><i class="sq"></i></div>
         </div>
         <ul class="wnotes">
-          <li>小工具在每天 08:30 的背景檢查後更新；信箱提醒是富邦小幫手每天 08:00 整理的「提醒」分頁</li>
+          <li>兩個小工具可以分開擺放；在每天 08:30 的背景檢查後更新，信箱提醒是富邦小幫手每天 08:00 整理的「提醒」分頁</li>
           <li>鎖定畫面上的通知只顯示「有 N 項到期提醒」，不顯示客戶姓名</li>
-          <li>客戶與保單資料每月更新一次，小工具底部顯示更新日期</li>
         </ul>
       </div>`;
   }
@@ -135,8 +123,6 @@
 
   // 小工具點擊：開 APP 畫面
   launcher.addEventListener("click", (e) => {
-    const s = e.target.closest("[data-size]");
-    if (s) { size.v = s.dataset.size; try { sessionStorage.setItem("widget.size", size.v); } catch (_) {} render(); return; }
     const go = e.target.closest("[data-wgo]");
     if (go) {
       const t = go.getAttribute("data-wgo");
