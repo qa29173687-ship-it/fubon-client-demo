@@ -489,7 +489,7 @@
         ${msg}
         <label class="field-label" for="sheetId">試算表網址或 ID</label>
         <input class="field" id="sheetId" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上試算表網址或 ID">
-        <p class="hint">${id ? "已儲存試算表 ID（結尾 " + esc(id.slice(-4)) + "），只存在這支手機的瀏覽器，不在程式碼裡；要更換就再貼一次" : "第一次使用請貼上一次，之後不用再貼"}</p>
+        <p class="hint">${id ? "已儲存試算表 ID（結尾 " + esc(id.slice(-4)) + "），只存在這支手機" + (R.inApp ? "的 APP 裡" : "的瀏覽器") + "，不在程式碼裡；要更換就再貼一次" : "第一次使用請貼上一次，之後不用再貼"}</p>
         <div class="btn-row">
           <button class="btn" id="btnLogin" ${state.busy ? "disabled" : ""}>${icon("users")}${sess ? "載入真實資料" : "登入 Google 並載入真實資料"}</button>
           ${isReal() ? `<button class="btn-outline" id="btnReload" ${state.busy ? "disabled" : ""}>重新載入</button>` : ""}
@@ -500,7 +500,7 @@
           ${id ? '<button class="btn-outline" id="btnForget">清除已存的試算表 ID</button>' : ""}
         </div>
       </section>
-      <section class="card-sec">
+      ${R.inApp ? appSettings() : `<section class="card-sec">
         <h2 class="section-title">第一次登入會看到什麼</h2>
         <ol class="steps">
           <li>按「登入 Google 並載入真實資料」，選擇擁有這份試算表的 Google 帳號</li>
@@ -508,10 +508,32 @@
           <li>勾選「查看您的 Google 試算表」並按「繼續」；這只是唯讀權限，無法修改試算表</li>
         </ol>
         <p class="hint">登入約一小時後 Google 授權會過期，到時按「載入真實資料」再登入一次即可</p>
-      </section>
+      </section>`}
       <section class="card-sec">
         <h2 class="section-title">隱私</h2>
         <p class="hint">真實資料只由這個瀏覽器分頁直接向 Google 讀取，只放在記憶體；授權碼與 email 只存在 sessionStorage，關閉分頁或登出就清除。網站程式碼、公開網址與 repo 都不含任何客戶資料</p>
+      </section>`;
+  }
+
+  function appSettings() {
+    const ns = R.app.notifStatus();
+    return `<section class="card-sec">
+        <h2 class="section-title">每日到期提醒</h2>
+        <p class="set-line">通知權限：<b>${ns === "granted" ? "已允許" : "未允許"}</b></p>
+        <p class="hint">每天早上約 08:30，手機會在背景讀取試算表，提醒今天、3 天後到期與逾期的項目，以及新增的提醒。要允許通知才收得到</p>
+        <div class="btn-row">
+          ${ns === "granted" ? "" : '<button class="btn" id="btnNotif">允許通知</button>'}
+          <button class="btn-outline" id="btnCheckNow" ${state.busy ? "disabled" : ""}>立即檢查一次</button>
+        </div>
+      </section>
+      <section class="card-sec">
+        <h2 class="section-title">第一次登入會看到什麼</h2>
+        <ol class="steps">
+          <li>按「登入 Google 並載入真實資料」，在帳號選單選擇擁有這份試算表的 Google 帳號</li>
+          <li>若出現「這個應用程式未經 Google 驗證」，點「進階」，再點「前往 旅伴熊（不安全）」</li>
+          <li>允許「查看您的 Google 試算表」；這只是唯讀權限，無法修改試算表</li>
+        </ol>
+        <p class="hint">之後開 APP 會自動登入，不用再選帳號</p>
       </section>`;
   }
 
@@ -630,6 +652,7 @@
 
   // ---------- 外框 ----------
   function renderChrome() {
+    document.body.classList.toggle("in-app", !!R.inApp);
     const dl = document.getElementById("demoLink"); if (dl) dl.hidden = !REAL_ENABLED;
     const real = D && isReal();
     document.getElementById("demoBanner").hidden = !!real || state.loading;
@@ -686,6 +709,12 @@
     const sp = document.getElementById("simPush"); if (sp) sp.onclick = simulatePush;
     const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
     on("btnLogin", onLogin); on("btnReload", onReload); on("btnLogout", onLogout); on("btnDemo", onDemo);
+    on("btnNotif", async () => { await R.app.requestNotif(); render(); });
+    on("btnCheckNow", async () => {
+      state.busy = true; note("info", "檢查中…"); render();
+      const r = await R.app.checkNow();
+      state.busy = false; note(r.ok ? "ok" : "err", r.message || (r.ok ? "檢查完成" : "檢查失敗")); render();
+    });
     on("btnForget", () => { R.setSheetId(""); note("ok", "已清除這支手機上儲存的試算表 ID"); render(); });
   }
 
@@ -714,6 +743,7 @@
     setData(buildDemo());
     const id = R.getSheetId();
     let session = R.getSession();
+    if (!session && id && R.inApp) { try { session = await R.silent(); } catch (_) {} }
     let pendingRedirect = false;
     try { pendingRedirect = sessionStorage.getItem("fubon.pendingRedirect") === "1"; } catch (_) {}
     if (pendingRedirect) {

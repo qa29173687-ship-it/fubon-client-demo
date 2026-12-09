@@ -69,6 +69,16 @@
     return out;
   }
 
+  // ---------- Android APP 原生橋接（有 AndroidBridge 時改用原生 Google 授權，不用 Firebase 彈出視窗） ----------
+  const AB = window.AndroidBridge || null;
+  const inApp = !!AB;
+  const cbs = {}; let seq = 0;
+  function call(method) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return new Promise((resolve) => { const id = "c" + (++seq); cbs[id] = resolve; AB[method].apply(AB, [id].concat(args)); });
+  }
+  window.__abResolve = function (id, json) { const f = cbs[id]; delete cbs[id]; let v = {}; try { v = JSON.parse(json); } catch (_) {} if (f) f(v); };
+
   // ---------- 試算表 ID ----------
   function extractSheetId(input) {
     const s = String(input || "").trim();
@@ -76,8 +86,8 @@
     if (m) return m[1];
     return /^[A-Za-z0-9_-]{20,}$/.test(s) ? s : "";
   }
-  const getSheetId = () => { try { return localStorage.getItem(LS_ID) || ""; } catch (_) { return ""; } };
-  const setSheetId = (id) => { try { if (id) localStorage.setItem(LS_ID, id); else localStorage.removeItem(LS_ID); } catch (_) {} };
+  const getSheetId = () => { if (inApp) return AB.getSheetId() || ""; try { return localStorage.getItem(LS_ID) || ""; } catch (_) { return ""; } };
+  const setSheetId = (id) => { if (inApp) { AB.setSheetId(id || ""); return; } try { if (id) localStorage.setItem(LS_ID, id); else localStorage.removeItem(LS_ID); } catch (_) {} };
 
   // ---------- 登入（Firebase GoogleAuthProvider） ----------
   let sdkP = null;
@@ -115,6 +125,11 @@
 
   // 必須在使用者點擊時呼叫
   async function signIn() {
+    if (inApp) {
+      const r = await call("signIn");
+      if (r.ok && r.token) { saveSession(r.token, r.email); return { token: r.token, email: r.email || "" }; }
+      throw Object.assign(new Error(r.message || ""), { code: "android/" + (r.code || "error"), detail: r.message || "" });
+    }
     const { auth, instance } = await loadSdk();
     try { await auth.setPersistence(instance, auth.browserSessionPersistence); } catch (_) {}
     const provider = makeProvider(auth);
@@ -147,8 +162,16 @@
     const result = await auth.getRedirectResult(instance);
     return result ? fromCredential(auth, result) : null;
   }
+  // APP：開啟時不跳畫面地取得 token（已授權過才會成功）
+  async function silent() {
+    if (!inApp) return null;
+    const r = await call("silentToken");
+    if (r.ok && r.token) { saveSession(r.token, r.email); return { token: r.token, email: r.email || "" }; }
+    return null;
+  }
   async function signOutAll() {
     clearSession();
+    if (inApp) { AB.signOut(); return; }
     try { const { auth, instance } = await loadSdk(); await auth.signOut(instance); } catch (_) {}
   }
 
@@ -185,9 +208,19 @@
     if (c === "auth/unauthorized-domain") return "這個網址尚未加入 Firebase 授權網域（auth/unauthorized-domain）";
     if (c === "auth/operation-not-allowed") return "專案尚未啟用 Google 登入方式（auth/operation-not-allowed）";
     if (c === "auth/network-request-failed") return "網路連線失敗，請稍後再試";
+    if (c === "android/canceled") return "已取消登入";
+    if (c === "android/setup") return "Google 登入尚未生效（Android OAuth 用戶端剛建立，可能要等幾分鐘到幾小時），請稍後再試";
+    if (c === "android/no-play") return "這支手機的 Google Play 服務無法使用";
+    if (c.indexOf("android/") === 0) return "登入失敗" + (e.detail ? "：" + e.detail : "（" + c + "）");
     if (c === "app/no-token") return "登入成功但沒有取得試算表授權，請重新登入並勾選「查看試算表」權限";
     return "登入失敗" + (c ? "（" + c + "）" : "");
   }
 
-  window.FubonReal = { normHeader, rowsToObjects, parseBatch, extractSheetId, getSheetId, setSheetId, getSession, clearSession, signIn, resumeRedirect, signOutAll, fetchSheet, authMessage, preload: () => loadSdk().catch(() => {}), SCOPE };
+  const app = inApp ? {
+    checkNow: () => call("checkNow"),
+    notifStatus: () => AB.notifStatus(),
+    requestNotif: () => call("requestNotif"),
+    version: () => AB.version()
+  } : null;
+  window.FubonReal = { inApp, app, silent, normHeader, rowsToObjects, parseBatch, extractSheetId, getSheetId, setSheetId, getSession, clearSession, signIn, resumeRedirect, signOutAll, fetchSheet, authMessage, preload: () => (inApp ? null : loadSdk().catch(() => {})), SCOPE };
 })();
