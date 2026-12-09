@@ -1,0 +1,96 @@
+/* ===== widget-demo：手機桌面 + 富邦客戶小工具（範例資料） ===== */
+body.w-launcher .app { display: none; }
+body:not(.w-launcher) #launcher { display: none; }
+body { background: #e3e6ea; }
+#launcher { min-height: 100dvh; }
+.wstage { max-width: 440px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 16px) 12px calc(env(safe-area-inset-bottom, 0px) + 24px); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.wtitle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.wtitle h1 { font-size: 17px; line-height: 24px; font-weight: 500; }
+.demo-tag.dark { border-color: var(--line-strong); color: var(--secondary); }
+.wseg { align-self: flex-start; margin-left: 4px; }
+
+/* 手機外框 */
+.phone { position: relative; width: 100%; max-width: 390px; aspect-ratio: 390 / 844; background: #c9d2dd; border-radius: 36px; border: 6px solid #1d1f23; box-shadow: 0 8px 24px rgba(0,0,0,0.10); overflow: hidden; display: flex; flex-direction: column; }
+.pstatus { height: 36px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; font-weight: 500; color: #1f2937; }
+.pstatus-r { display: flex; gap: 4px; align-items: center; }
+.pstatus-r i { width: 6px; height: 6px; border-radius: 50%; background: #1f2937; opacity: 0.6; }
+.pstatus-r i.bat { width: 18px; height: 8px; border-radius: 2px; }
+.phome { flex: 1; min-height: 0; padding: 8px 14px 0; display: flex; flex-direction: column; gap: 16px; }
+.phome.compact { gap: 12px; }
+.phome.compact .pclock { display: none; }
+.pclock { text-align: center; color: #1f2937; padding: 4px 0 0; }
+.pclock-t { font-size: 40px; line-height: 44px; font-weight: 400; letter-spacing: -0.01em; }
+.pclock-d { font-size: 13px; line-height: 18px; color: #3b4557; }
+
+/* 小工具 */
+.widget { background: #fcfcfd; border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+/* 高度依內容自動（接近 4×2 / 4×4 的比例），避免內容重疊 */
+.widget { height: auto; }
+.w-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.w-brand { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
+.w-updated { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.w-updated .ic { width: 12px; height: 12px; }
+.w-sec { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.w-sec-head { display: flex; align-items: baseline; justify-content: space-between; }
+.w-sec-title { font-size: 13px; line-height: 18px; font-weight: 500; padding: 0; }
+.w-count { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.w-mails { display: flex; flex-direction: column; gap: 4px; position: relative; }
+.w-more { align-self: flex-end; font-size: 11px; line-height: 14px; padding: 0 6px; margin-top: -2px; }
+.w-mail { display: flex; gap: 8px; align-items: stretch; text-align: left; padding: 4px 8px 4px 6px; border-radius: 8px; background: var(--raised); min-width: 0; }
+.w-mail .w-bar { width: 3px; border-radius: 2px; background: transparent; flex: none; }
+.w-mail.imp { background: var(--imp-bg); }
+.w-mail.imp .w-bar { background: var(--imp); }
+.w-mail-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* 4×4：信箱提醒改成兩行（上方類型、下方標題），三欄到期項目 */
+.w-mail-top { display: flex; align-items: center; gap: 4px; flex: none; font-size: 11px; color: var(--muted); }
+.w-imp { font-size: 11px; line-height: 16px; color: #fff; background: var(--imp); border-radius: 3px; padding: 0 4px; font-weight: 500; }
+.w-mail-client { color: var(--secondary); }
+.w-mail-title { font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.w-more { align-self: flex-end; font-family: var(--mono); font-size: 11px; color: var(--secondary); padding: 0 4px; }
+.w-empty { font-size: 12px; color: var(--muted); padding: 4px 0; }
+
+.w-lanes { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.w-lane { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+.w-lane-label { padding: 4px 2px; gap: 2px; border-radius: 8px; }
+.w-lane-label .lane-name { font-size: 12px; line-height: 16px; }
+.w-lane-sub { font-size: 9px; line-height: 12px; color: var(--muted); }
+.w-lane-items { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.w-chip { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 4px 8px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--line-strong); min-width: 0; }
+.w-chip.u-over, .w-chip.u-today { background: var(--soon-bg); border-left-color: var(--soon); }
+.w-chip.u-week { border-left-color: var(--week); }
+.w-chip.u-month { border-left-color: var(--accent); }
+.w-chip-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.w-chip-md { font-family: var(--mono); font-size: 12px; line-height: 16px; }
+.w-chip-cd { font-size: 10px; line-height: 14px; color: var(--secondary); white-space: nowrap; }
+.w-chip.u-over .w-chip-cd, .w-chip.u-today .w-chip-cd { color: var(--soon); font-weight: 500; }
+.w-chip-bot { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.w-chip-bot .tag { font-size: 10px; line-height: 14px; }
+.w-chip-name { font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-foot { font-size: 10px; line-height: 14px; color: var(--muted); text-align: right; }
+
+/* 桌面圖示與 dock */
+.hicons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hicon { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
+.hicon-box { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: #f3f4f6; color: #374151; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+.hicon-box .ic { width: 24px; height: 24px; }
+.hicon-box.fubon { background: #1f3a5f; color: #fff; }
+.hicon-box.cam { background: #e8eaed; }
+.hicon-box.msg { background: #dfe7df; color: #2f5d3a; }
+.hicon-box.br { background: #e4e8f0; color: #2c4a7c; }
+.hicon-box.wal { background: #efe9df; color: #6b5436; }
+.hicon-name { font-size: 11px; line-height: 14px; color: #1f2937; min-height: 14px; }
+.pdock { margin: 8px 14px 8px; padding: 8px 12px; border-radius: 22px; background: rgba(255,255,255,0.45); display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; }
+.pnav { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-around; padding: 0 64px; background: rgba(0,0,0,0.04); }
+.pnav i { display: block; border: 1.5px solid #374151; opacity: 0.8; }
+.pnav .tri { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid #374151; border-left: 0; }
+.pnav .cir { width: 13px; height: 13px; border-radius: 50%; }
+.pnav .sq { width: 12px; height: 12px; border-radius: 2px; }
+
+.wnotes { width: 100%; padding: 4px 8px 0 24px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 18px; color: var(--secondary); }
+.w-back { margin-bottom: 12px; }
+@media (max-width: 360px) { .w-4x2 { height: 200px; } .w-updated { font-size: 10px; } }
+/* 到期小卡：日期與倒數同一行不換行；4×4 三欄時倒數移到第二行 */
+.w-chip-top { flex-wrap: nowrap; }
+.w-chip-md { white-space: nowrap; }
+.w-4x4 .w-chip-top { flex-direction: column; align-items: flex-start; gap: 0; }
+.w-4x4 .w-chip { padding: 4px 6px; }
