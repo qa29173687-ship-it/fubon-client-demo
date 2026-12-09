@@ -15,7 +15,7 @@
 </head>
 <body>
   <div class="app">
-    <div class="demo-banner" id="demoBanner" role="note"><span class="demo-tag">範例資料</span><span class="demo-text">所有資料皆為虛構，非真實個資</span></div>
+    <div class="demo-banner" id="demoBanner" role="note"><span class="demo-tag">範例資料</span><span class="demo-text">所有資料皆為虛構，非真實個資</span><a class="demo-link" id="demoLink" href="#/settings">登入看真實資料</a></div>
 
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true"></span>富邦客戶資料</div>
@@ -31,13 +31,15 @@
     </div>
 
     <footer class="foot">
-      <p>正式版會在 Google 登入後讀取你私人的 Google 試算表，資料不會公開</p>
+      <p id="footNote">正式版會在 Google 登入後讀取你私人的 Google 試算表，資料不會公開</p>
       <p class="credit">unslop by Damir Sokolovsky, CC BY 4.0</p>
     </footer>
 
     <nav class="tabbar" aria-label="主選單" id="tabbar"></nav>
   </div>
+  <script src="firebase-config.js"></script>
   <script src="data.js"></script>
+  <script src="real.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

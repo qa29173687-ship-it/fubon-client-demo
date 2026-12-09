@@ -548,6 +548,27 @@
     document.getElementById("inappClose").onclick = () => { box.hidden = true; };
   }
 
+  // 真實資料載入後，若有「今天」或「3 天後」到期的事項，開啟時顯示一次到期前提醒（只在 APP 開著時）
+  let announcedFor = "";
+  async function announceDue() {
+    if (!isReal() || announcedFor === TODAY) return;
+    const hit = EVENTS.filter((e) => { const d = dayDiff(e.date, TODAY); return d === 0 || d === 3; });
+    announcedFor = TODAY;
+    if (!hit.length) return;
+    const t0 = hit.filter((e) => e.date === TODAY).length, t3 = hit.length - t0;
+    const lines = hit.slice(0, 3).map((e) => `${KIND[e.kind].label} ${evClientName(e)} ${evTitle(e)}`.trim());
+    const title = "到期前提醒";
+    const body = [t0 ? "今天到期 " + t0 + " 項" : "", t3 ? "3 天後到期 " + t3 + " 項" : ""].filter(Boolean).join("、") + "：" + lines.join("；") + (hit.length > 3 ? "…" : "");
+    let status = "只在 APP 開著時提醒";
+    if ("Notification" in window && Notification.permission === "granted") {
+      try { new Notification(title, { body, icon: "favicon.svg", tag: "fubon-due" }); status = "已送出瀏覽器通知"; } catch (_) {}
+    }
+    const box = document.getElementById("inapp");
+    box.hidden = false;
+    box.innerHTML = `${icon("bell")}<div class="inapp-body"><div class="inapp-title">${esc(title)}</div><div class="inapp-text">${esc(body)}</div><div class="inapp-meta">${esc(status)}</div></div><button class="inapp-close" id="inappClose" aria-label="關閉">${icon("x")}</button>`;
+    document.getElementById("inappClose").onclick = () => { box.hidden = true; };
+  }
+
   // ---------- 真實資料流程 ----------
   function note(kind, text) { state.msg = { kind, text }; }
   async function loadReal(session) {
@@ -559,6 +580,7 @@
       setData(buildReal(parsed, session.email));
       note("ok", "已載入真實資料" + (parsed.warnings.length ? "（提醒：" + parsed.warnings.join("；") + "）" : ""));
       state.busy = false;
+      setTimeout(announceDue, 300);
       return true;
     } catch (e) {
       if (e.code === "expired") R.clearSession();
@@ -608,8 +630,11 @@
 
   // ---------- 外框 ----------
   function renderChrome() {
+    const dl = document.getElementById("demoLink"); if (dl) dl.hidden = !REAL_ENABLED;
     const real = D && isReal();
     document.getElementById("demoBanner").hidden = !!real || state.loading;
+    const fn = document.getElementById("footNote");
+    if (fn) fn.textContent = real ? "資料由你的瀏覽器直接向 Google 讀取你私人的試算表，只放在這個分頁的記憶體，不會上傳、不會公開，登出就清除" : "正式版會在 Google 登入後讀取你私人的 Google 試算表，資料不會公開";
     document.getElementById("todayLabel").textContent = D ? "今天 " + TODAY + (real ? "" : "（範例）") : "";
     const ub = document.getElementById("userbar");
     ub.hidden = !real;
