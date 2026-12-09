@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>即將到期分條 DEMO｜富邦客戶資料</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <div class="demo-banner" id="demoBanner" role="note"><span class="demo-tag">範例資料</span><span class="demo-text">所有資料皆為虛構，非真實個資</span><a class="demo-link" id="demoLink" href="#/settings">登入看真實資料</a></div>
+
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>富邦客戶資料</div>
+      <div class="today mono" id="todayLabel"></div>
+    </header>
+    <div class="userbar" id="userbar" hidden></div>
+
+    <div class="inapp" id="inapp" hidden role="status" aria-live="polite"></div>
+
+    <div class="layout">
+      <nav class="sidenav" aria-label="主選單" id="sidenav"></nav>
+      <main class="main" id="main" tabindex="-1"></main>
+    </div>
+
+    <footer class="foot">
+      <p id="footNote">正式版會在 Google 登入後讀取你私人的 Google 試算表，資料不會公開</p>
+      <p class="credit">unslop by Damir Sokolovsky, CC BY 4.0</p>
+    </footer>
+
+    <nav class="tabbar" aria-label="主選單" id="tabbar"></nav>
+  </div>
+  <script src="firebase-config.js"></script>
+  <script src="data.js"></script>
+  <script src="real.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
