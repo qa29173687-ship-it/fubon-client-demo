@@ -20,7 +20,7 @@
     if (!m) return s; // 非日期文字（例如「終身」）原樣保留
     return m[1] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[3]).padStart(2, "0");
   }
-  const DATE_FIELDS = new Set(["生效日", "應繳日", "續保日", "契約終期", "日期", "到期日", "最後更新日期"]);
+  const DATE_FIELDS = new Set(["生效日", "應繳日", "續保日", "契約終期", "日期", "到期日", "最後更新日期", "繳費期滿日", "保障期滿日", "解約生效日"]);
 
   function rowsToObjects(values) {
     if (!values || !values.length) return { headers: [], rows: [] };
@@ -51,7 +51,7 @@
     提醒: ["日期", "類型", "標題", "內容", "相關客戶編號", "相關保單號碼", "是否重要", "到期日"]
   };
 
-  // batchGet 回應 -> 內部資料。ranges 依序：客戶, 保單, 提醒, 設定!A1:B1
+  // batchGet 回應 -> 內部資料。ranges 依序：客戶, 保單, 提醒, 設定!A1:B1, 保單明細（選用）
   function parseBatch(resp) {
     const vr = (resp && resp.valueRanges) || [];
     const names = ["客戶", "保單", "提醒"];
@@ -66,7 +66,36 @@
     });
     const set = (vr[3] && vr[3].values && vr[3].values[0]) || [];
     out.lastUpdated = normDate(set[1] || "");
+    out["保單明細"] = parseDetails((vr[4] && vr[4].values) || []);
     return out;
+  }
+
+  // ---------- 保單明細（主約＋附約）：選用分頁，沒有或格式不符時回傳 [] ----------
+  const DETAIL_COLS = ["保單號碼", "客戶編號", "被保險人區塊", "主附約", "狀態", "險種代碼", "險種名稱", "幣別", "保險金額", "職業等級", "繳費期滿日", "保障期滿日", "保險費", "解約生效日", "排序"];
+  const DETAIL_ALIAS = {
+    "保單號碼": ["保單號碼", "保單編號"],
+    "被保險人區塊": ["被保險人區塊", "被保險人", "區塊"],
+    "主附約": ["主附約", "主附約別", "主約附約", "主約/附約", "主/附約"],
+    "險種名稱": ["險種名稱", "險種", "商品名稱"],
+    "險種代碼": ["險種代碼", "商品代碼"],
+    "保險費": ["保險費", "保費"],
+    "排序": ["排序", "順序"]
+  };
+  function parseDetails(values) {
+    const t = rowsToObjects(values);
+    if (!t.headers.length) return [];
+    const pick = {};
+    DETAIL_COLS.forEach((c) => {
+      const names = DETAIL_ALIAS[c] || [c];
+      const hit = names.find((n) => t.headers.includes(n));
+      if (hit) pick[c] = hit;
+    });
+    if (!pick["保單號碼"]) return [];
+    return t.rows.map((r, i) => {
+      const o = { _i: i };
+      DETAIL_COLS.forEach((c) => { o[c] = pick[c] ? String(r[pick[c]] == null ? "" : r[pick[c]]).trim() : ""; });
+      return o;
+    }).filter((o) => o["保單號碼"] !== "");
   }
 
   // ---------- Android APP 原生橋接（有 AndroidBridge 時改用原生 Google 授權，不用 Firebase 彈出視窗） ----------
@@ -188,8 +217,7 @@
     if (status === 429) return { code: "quota", text: "請求太頻繁，請稍後再試" };
     return { code: "http-" + status, text: "讀取失敗（HTTP " + status + "）" };
   }
-  async function fetchSheet(token, sheetId) {
-    const ranges = ["'客戶'", "'保單'", "'提醒'", "'設定'!A1:B1"];
+  async function batchGet(token, sheetId, ranges) {
     const url = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId) + "/values:batchGet?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE&" + ranges.map((r) => "ranges=" + encodeURIComponent(r)).join("&");
     let res;
     try { res = await fetch(url, { headers: { Authorization: "Bearer " + token }, cache: "no-store", referrerPolicy: "no-referrer" }); }
@@ -199,7 +227,19 @@
       const ex = explain(res.status, body);
       throw Object.assign(new Error(ex.text), { code: ex.code, status: res.status });
     }
-    return parseBatch(await res.json());
+    return res.json();
+  }
+  async function fetchSheet(token, sheetId) {
+    const ranges = ["'客戶'", "'保單'", "'提醒'", "'設定'!A1:B1"];
+    let resp;
+    try {
+      // 保單明細是選用分頁：一起讀，若分頁不存在（HTTP 400）就退回只讀原本四個範圍
+      resp = await batchGet(token, sheetId, ranges.concat(["'保單明細'"]));
+    } catch (e) {
+      if (!e || e.status !== 400) throw e;
+      resp = await batchGet(token, sheetId, ranges);
+    }
+    return parseBatch(resp);
   }
 
   function authMessage(e) {
@@ -222,5 +262,5 @@
     requestNotif: () => call("requestNotif"),
     version: () => AB.version()
   } : null;
-  window.FubonReal = { inApp, app, silent, normHeader, rowsToObjects, parseBatch, extractSheetId, getSheetId, setSheetId, getSession, clearSession, signIn, resumeRedirect, signOutAll, fetchSheet, authMessage, preload: () => (inApp ? null : loadSdk().catch(() => {})), SCOPE };
+  window.FubonReal = { inApp, app, silent, normHeader, rowsToObjects, parseBatch, parseDetails, extractSheetId, getSheetId, setSheetId, getSession, clearSession, signIn, resumeRedirect, signOutAll, fetchSheet, authMessage, preload: () => (inApp ? null : loadSdk().catch(() => {})), SCOPE };
 })();

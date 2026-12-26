@@ -15,11 +15,11 @@
 
   function buildDemo() {
     const raw = window.FUBON_SHEETS;
-    return { mode: "demo", clients: raw["客戶"], policies: raw["保單"].map((p) => Object.assign({}, p)), reminders: raw["提醒"], lastUpdated: raw.lastUpdated, today: DEMO_TODAY, email: "" };
+    return { mode: "demo", clients: raw["客戶"], policies: raw["保單"].map((p) => Object.assign({}, p)), reminders: raw["提醒"], policyDetails: Array.isArray(raw["保單明細"]) ? raw["保單明細"] : [], lastUpdated: raw.lastUpdated, today: DEMO_TODAY, email: "" };
   }
   function taipeiToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
   function buildReal(parsed, email) {
-    return { mode: "real", clients: parsed["客戶"], policies: parsed["保單"], reminders: parsed["提醒"], lastUpdated: parsed.lastUpdated, today: taipeiToday(), email };
+    return { mode: "real", clients: parsed["客戶"], policies: parsed["保單"], reminders: parsed["提醒"], policyDetails: Array.isArray(parsed["保單明細"]) ? parsed["保單明細"] : [], lastUpdated: parsed.lastUpdated, today: taipeiToday(), email };
   }
   const isReal = () => D.mode === "real";
 
@@ -43,7 +43,93 @@
   const policyByNo = (no) => (no ? D.policies.find((p) => p["保單號碼"] === no) : null);
   const lastDigits = (s) => String(s || "").replace(/\D/g, "");
 
+  // ---------- 保單明細（主約＋附約） ----------
+  let DMAP = new Map(); // 保單號碼（去空白） -> 明細列（已依排序）
+  const noKey = (no) => String(no == null ? "" : no).replace(/\s+/g, "");
+  const DETAILS = ["保單號碼", "客戶編號", "被保險人區塊", "主附約", "狀態", "險種代碼", "險種名稱", "幣別", "保險金額", "職業等級", "繳費期滿日", "保障期滿日", "保險費", "解約生效日", "排序"];
+  function indexDetails() {
+    DMAP = new Map();
+    (D.policyDetails || []).forEach((r, i) => {
+      const o = {};
+      DETAILS.forEach((k) => { o[k] = String(r[k] == null ? "" : r[k]).trim(); });
+      o._i = i;
+      const key = noKey(o["保單號碼"]);
+      if (!key) return;
+      if (!DMAP.has(key)) DMAP.set(key, []);
+      DMAP.get(key).push(o);
+    });
+    const num = (v) => { const n = Number(String(v).replace(/,/g, "")); return String(v).trim() !== "" && isFinite(n) ? n : null; };
+    DMAP.forEach((arr) => arr.sort((a, b) => {
+      const na = num(a["排序"]), nb = num(b["排序"]);
+      if (na != null && nb != null && na !== nb) return na - nb;
+      if ((na == null) !== (nb == null)) return na == null ? 1 : -1;
+      return a._i - b._i;
+    }));
+  }
+  const detailsOf = (no) => DMAP.get(noKey(no)) || [];
+  function groupDetails(rows) {
+    const groups = [];
+    const byName = new Map();
+    rows.forEach((r) => {
+      const name = r["被保險人區塊"] || "主被保險人";
+      if (!byName.has(name)) { const g = { name, rows: [] }; byName.set(name, g); groups.push(g); }
+      byName.get(name).rows.push(r);
+    });
+    const isMain = (g) => !/^眷屬/.test(g.name);
+    return groups.filter(isMain).concat(groups.filter((g) => !isMain(g)));
+  }
+  function detailSummary(no) {
+    const rows = detailsOf(no);
+    if (!rows.length) return "";
+    const riders = rows.filter((r) => r["主附約"] !== "主約").length;
+    const fam = rows.some((r) => /^眷屬/.test(r["被保險人區塊"]));
+    const txt = riders ? "主約＋" + riders + " 附約" : "主約";
+    return `<span class="pill pd-sum">${txt}</span>` + (fam ? '<span class="pill pd-fam">含眷屬附約</span>' : "");
+  }
+  function detailStatusPill(st) {
+    if (!st) return "";
+    const cls = { "有效": "ds-ok", "繳清": "ds-paid", "自動墊繳": "ds-adv", "停效": "ds-lapsed" }[st] || "";
+    return `<span class="pill ds ${cls}">${esc(st)}</span>`;
+  }
+  function fmtPremium(v, cur) {
+    if (v === "" || v == null) return "—";
+    const num = Number(String(v).replace(/,/g, ""));
+    const txt = isNaN(num) ? String(v) : num.toLocaleString("en-US");
+    return (cur ? esc(cur) + " " : "") + esc(txt);
+  }
+  function detailRow(r) {
+    const main = r["主附約"] === "主約";
+    const kind = r["主附約"] ? `<span class="pill pd-kind ${main ? "is-main" : "is-rider"}">${esc(r["主附約"])}</span>` : "";
+    const kv = (k, v, cls) => `<div class="pd-kv ${cls || ""}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    const dt = (v) => (v ? esc(v) : "—");
+    return `<div class="pd-row ${main ? "pd-main" : ""}">
+      <div class="pd-top">${kind}${detailStatusPill(r["狀態"])}${r["幣別"] && r["幣別"] !== "TWD" ? `<span class="pill">${esc(r["幣別"])}</span>` : ""}</div>
+      <div class="pd-name">${r["險種代碼"] ? `<span class="pd-code mono">${esc(r["險種代碼"])}</span>` : ""}<span>${esc(r["險種名稱"] || "—")}</span></div>
+      <div class="pd-grid">
+        ${kv("保險金額", r["保險金額"] ? esc(r["保險金額"]) : "—")}
+        ${kv("保險費", fmtPremium(r["保險費"], r["幣別"]))}
+        ${kv("繳費期滿日", dt(r["繳費期滿日"]))}
+        ${kv("保障期滿日", dt(r["保障期滿日"]))}
+        ${r["職業等級"] ? kv("職業等級", esc(r["職業等級"])) : ""}
+        ${r["解約生效日"] ? kv("解約生效日", esc(r["解約生效日"]), "pd-cancel") : ""}
+      </div>
+    </div>`;
+  }
+  function detailSection(no) {
+    const rows = detailsOf(no);
+    const head = `<div class="section-head"><h2 class="section-title">保單明細（主約＋附約）</h2>${rows.length ? `<span class="page-count">${rows.length} 項</span>` : ""}</div>`;
+    if (!rows.length) return `<section class="section pd-section">${head}<div class="pd-none">此保單尚無主附約明細（如產險保單或尚未匯入）</div></section>`;
+    const groups = groupDetails(rows);
+    const body = groups.map((g) => {
+      const fam = /^眷屬/.test(g.name);
+      const label = fam ? g.name.replace(/^眷屬\s*[:：]\s*/, "") : g.name;
+      return `<div class="pd-group ${fam ? "pd-family" : ""}"><div class="pd-group-head">${fam ? '<span class="pd-group-tag">眷屬</span>' : ""}${esc(label)}<span class="pd-group-count">${g.rows.length} 項</span></div>${g.rows.map(detailRow).join("")}</div>`;
+    }).join("");
+    return `<section class="section pd-section">${head}<div class="pd-groups">${body}</div></section>`;
+  }
+
   function indexData() {
+    indexDetails();
     CMAP = new Map(D.clients.map((c) => [c["客戶編號"], c]));
     const byName = new Map();
     D.clients.forEach((c) => { if (!byName.has(c["姓名"])) byName.set(c["姓名"], c["客戶編號"]); });
@@ -325,10 +411,11 @@
     const next = nextOf(p);
     const est = /應繳日為推算/.test(p["備註"] || "") ? '<span class="est" title="應繳日為推算">推算</span>' : "";
     const fact = (k, v) => (v ? `<div class="date-item"><span class="k">${k}</span><span class="v">${v}</span></div>` : "");
-    return `<div class="policy ${lapsedCls(p)}" id="pol-${esc(p["保單號碼"])}">
+    const link = opts.link ? ` data-go="#/policies/${encodeURIComponent(p["保單號碼"])}" role="link" tabindex="0"` : "";
+    return `<div class="policy ${lapsedCls(p)}${opts.link ? " policy-link" : ""}" id="pol-${esc(p["保單號碼"])}"${link}>
       <div class="policy-top">
         <div>
-          <div class="policy-name">${esc(p["險種"])}${catPill(p["類別"])}${statusPill(p["狀態"])}</div>
+          <div class="policy-name">${esc(p["險種"])}${catPill(p["類別"])}${statusPill(p["狀態"])}${opts.link ? detailSummary(p["保單號碼"]) : ""}</div>
           <div class="policy-no">${esc(p["保單號碼"])}${p["繳別"] ? " · " + esc(p["繳別"]) : ""}</div>
         </div>
         <div class="policy-prem-wrap"><div class="policy-prem">${fmtMoney(p["保費"], p["幣別"])}</div>${p["保費"] === "" ? '<div class="policy-no">未填或已繳清</div>' : ""}</div>
@@ -346,6 +433,7 @@
         ${fact("繳費方式", esc(p["繳費方式"]))}
       </div>
       ${p["備註"] ? `<div class="policy-note">備註：${esc(p["備註"])}</div>` : ""}
+      ${opts.link ? `<div class="policy-more">查看保單明細${icon("chevR")}</div>` : ""}
     </div>`;
   }
   function officeButton() {
@@ -383,7 +471,7 @@
     const cats = ["壽險", "產險"];
     const other = ps.filter((p) => !cats.includes(p["類別"]));
     const rems = D.reminders.filter((r) => r["相關客戶編號"] === id).sort((a, b) => (b["日期"] || "").localeCompare(a["日期"] || ""));
-    const group = (title, arr, dot) => `<section class="section"><div class="section-head"><h2 class="section-title"><i class="dot ${dot}"></i>${title}</h2><span class="page-count">${arr.length} 張</span></div><div class="list">${arr.length ? arr.map((p) => policyCard(p, {})).join("") : `<div class="empty">沒有${title}保單</div>`}</div></section>`;
+    const group = (title, arr, dot) => `<section class="section"><div class="section-head"><h2 class="section-title"><i class="dot ${dot}"></i>${title}</h2><span class="page-count">${arr.length} 張</span></div><div class="list">${arr.length ? arr.map((p) => policyCard(p, { link: true })).join("") : `<div class="empty">沒有${title}保單</div>`}</div></section>`;
     const kv = (k, v, mono) => (v ? `<div class="kv-row"><div class="kv-k">${k}</div><div class="kv-v ${mono ? "mono" : ""}">${esc(v)}</div></div>` : "");
     const home = c["住家電話"] && c["住家電話"] !== "-" ? c["住家電話"] : "";
     return `
@@ -407,7 +495,7 @@
     const p = policyByNo(no);
     if (!p) return '<div class="empty">找不到這張保單</div>';
     const c = clientById(p._cid);
-    const rems = D.reminders.filter((r) => r["相關保單號碼"] === no);
+    const rems = D.reminders.filter((r) => noKey(r["相關保單號碼"]) === noKey(no));
     return `
       <button class="back" data-back>${icon("chevL")}返回</button>
       <div class="detail-head">
@@ -417,6 +505,7 @@
       ${officeNote}
       ${listNote()}
       <div class="list" style="margin-bottom:16px">${policyCard(p, { holder: true })}</div>
+      ${detailSection(p["保單號碼"])}
       ${c ? `<div class="ev-links" style="margin-bottom:24px"><button class="link-chip" data-go="#/clients/${encodeURIComponent(c["客戶編號"])}">${icon("users")}要保人 ${esc(c["姓名"])}（看全部保單）</button></div>` : ""}
       ${rems.length ? `<section class="section"><div class="section-head"><h2 class="section-title">相關提醒</h2></div>${rems.map(reminderBlock).join("")}</section>` : ""}`;
   }
@@ -448,7 +537,7 @@
         const ins = p["被保險人"] && p["被保險人"] !== p._holder ? " · 被保險人 " + esc(p["被保險人"]) : "";
         return `<button class="row ${lapsedCls(p)}" data-go="#/policies/${encodeURIComponent(p["保單號碼"])}">
           <span class="row-main">
-            <span class="row-title">${esc(p._holder)}${catPill(p["類別"])}${statusPill(p["狀態"])}</span>
+            <span class="row-title">${esc(p._holder)}${catPill(p["類別"])}${statusPill(p["狀態"])}${detailSummary(p["保單號碼"])}</span>
             <span class="row-sub">${esc(p["險種"])}${p["繳別"] ? " · " + esc(p["繳別"]) : ""} · <span class="mono nowrap">${fmtMoney(p["保費"], p["幣別"])}</span></span>
             <span class="row-meta"><span class="mono">${esc(p["保單號碼"])}</span>${ins}</span>
           </span>
@@ -718,6 +807,11 @@
     on("btnForget", () => { R.setSheetId(""); note("ok", "已清除這支手機上儲存的試算表 ID"); render(); });
   }
 
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const go = e.target.closest && e.target.closest('.policy-link[data-go]');
+    if (go) { e.preventDefault(); go.click(); }
+  });
   document.addEventListener("click", (e) => {
     const go = e.target.closest("[data-go]");
     if (go) { const t = go.getAttribute("data-go"); if (location.hash === t) render(); else location.hash = t; return; }
